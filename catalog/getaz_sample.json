@@ -1,0 +1,122 @@
+[
+  {
+    "ref": "GM-TUB-CU-15",
+    "description": "Tube cuivre écroui 15mm, barre 5m",
+    "supplier": "Getaz Miauton",
+    "unit": "barre",
+    "unit_price_chf": 18.50,
+    "category": "tuyauterie"
+  },
+  {
+    "ref": "GM-TUB-CU-22",
+    "description": "Tube cuivre écroui 22mm, barre 5m",
+    "supplier": "Getaz Miauton",
+    "unit": "barre",
+    "unit_price_chf": 31.20,
+    "category": "tuyauterie"
+  },
+  {
+    "ref": "GM-VAN-BILLE-15",
+    "description": "Vanne à bille DN15 (1/2\"), laiton, PN25",
+    "supplier": "Getaz Miauton",
+    "unit": "pièce",
+    "unit_price_chf": 12.80,
+    "category": "robinetterie"
+  },
+  {
+    "ref": "GM-VAN-BILLE-22",
+    "description": "Vanne à bille DN22 (3/4\"), laiton, PN25",
+    "supplier": "Getaz Miauton",
+    "unit": "pièce",
+    "unit_price_chf": 17.40,
+    "category": "robinetterie"
+  },
+  {
+    "ref": "ST-CHAUFFE-100L",
+    "description": "Chauffe-eau électrique 100L, classe énergie C, résistance blindée",
+    "supplier": "Sanitas Troesch",
+    "unit": "pièce",
+    "unit_price_chf": 485.00,
+    "category": "chauffe-eau"
+  },
+  {
+    "ref": "ST-CHAUFFE-150L",
+    "description": "Chauffe-eau électrique 150L, classe énergie C, résistance blindée",
+    "supplier": "Sanitas Troesch",
+    "unit": "pièce",
+    "unit_price_chf": 620.00,
+    "category": "chauffe-eau"
+  },
+  {
+    "ref": "ST-MITIG-DOUCHE-01",
+    "description": "Mitigeur thermostatique de douche encastré, chrome",
+    "supplier": "Sanitas Troesch",
+    "unit": "pièce",
+    "unit_price_chf": 340.00,
+    "category": "robinetterie sanitaire"
+  },
+  {
+    "ref": "NU-COUDE-CU-15-90",
+    "description": "Coude cuivre 15mm 90°, soudure capillaire",
+    "supplier": "Nussbaum",
+    "unit": "pièce",
+    "unit_price_chf": 1.20,
+    "category": "raccorderie"
+  },
+  {
+    "ref": "NU-COUDE-CU-22-90",
+    "description": "Coude cuivre 22mm 90°, soudure capillaire",
+    "supplier": "Nussbaum",
+    "unit": "pièce",
+    "unit_price_chf": 2.10,
+    "category": "raccorderie"
+  },
+  {
+    "ref": "NU-TE-CU-22",
+    "description": "Té égal cuivre 22mm, soudure capillaire",
+    "supplier": "Nussbaum",
+    "unit": "pièce",
+    "unit_price_chf": 3.40,
+    "category": "raccorderie"
+  },
+  {
+    "ref": "GM-ISO-TUBE-15",
+    "description": "Manchon isolant mousse 15mm, épaisseur 13mm, L=1m",
+    "supplier": "Getaz Miauton",
+    "unit": "mètre",
+    "unit_price_chf": 2.90,
+    "category": "isolation"
+  },
+  {
+    "ref": "GM-ISO-TUBE-22",
+    "description": "Manchon isolant mousse 22mm, épaisseur 13mm, L=1m",
+    "supplier": "Getaz Miauton",
+    "unit": "mètre",
+    "unit_price_chf": 3.80,
+    "category": "isolation"
+  },
+  {
+    "ref": "NU-FILTRE-Y-22",
+    "description": "Filtre en Y DN22, maillage 0.5mm, laiton",
+    "supplier": "Nussbaum",
+    "unit": "pièce",
+    "unit_price_chf": 22.50,
+    "category": "filtration"
+  },
+  {
+    "ref": "ST-WC-SUSPENDU-01",
+    "description": "WC suspendu céramique blanc, abattant soft-close inclus",
+    "supplier": "Sanitas Troesch",
+    "unit": "pièce",
+    "unit_price_chf": 390.00,
+    "category": "sanitaire"
+  },
+  {
+    "ref": "GM-REDUCTION-15-22",
+    "description": "Réduction cuivre 15/22mm, soudure capillaire",
+    "supplier": "Getaz Miauton",
+    "unit": "pièce",
+    "unit_price_chf": 1.80,
+    "category": "raccorderie"
+  }
+]

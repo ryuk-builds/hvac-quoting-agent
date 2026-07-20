@@ -1,0 +1,11 @@
+Request: Remplacement chauffe-eau 150L avec 2 vannes d arrêt DN22, 3 coudes 22mm et filtre en Y DN22
+
+[ST-CHAUFFE-150L] Chauffe-eau électrique 150L (Sanitas Troesch) — 1 pièce × CHF 620.00
+[GM-VAN-BILLE-22] Vanne à bille DN22, laiton PN25 (Getaz Miauton) — 2 pièce × CHF 17.40
+[NU-COUDE-CU-22-90] Coude cuivre 22mm 90° (Nussbaum) — 3 pièce × CHF 2.10
+[NU-FILTRE-Y-22] Filtre en Y DN22, maillage 0.5mm (Nussbaum) — 1 pièce × CHF 22.50
+[GM-ISO-TUBE-22] Manchon isolant mousse 22mm (Getaz Miauton) — 3 mètre × CHF 3.80
+
+Sous-total HT: CHF 1129.25
+TVA 8.1%: CHF 91.47
+TOTAL TTC: CHF 1220.72

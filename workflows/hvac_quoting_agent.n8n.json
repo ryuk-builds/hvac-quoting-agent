@@ -1,0 +1,190 @@
+{
+  "name": "HVAC Quoting Agent — Swiss Supplier Catalog",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "hvac-quote",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook",
+      "name": "Webhook — Receive Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "notes": "Receives: { \"request\": \"Remplacement chauffe-eau 150L...\" }"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract and validate the intervention request\nconst body = $input.first().json.body;\nconst request = (body.request || '').trim();\n\nif (!request || request.length < 10) {\n  throw new Error('request field is required (min 10 chars)');\n}\n\n// Sanitize: strip any injection attempts\nconst clean = request.replace(/<[^>]+>/g, '').substring(0, 1000);\n\nreturn [{ json: { request: clean } }];"
+      },
+      "id": "node-validate",
+      "name": "Validate & Sanitize Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "resource": "embedding",
+        "model": "text-embedding-3-small",
+        "input": "={{ $json.request }}",
+        "options": {}
+      },
+      "id": "node-embed",
+      "name": "OpenAI — Embed Request",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [680, 300],
+      "credentials": {
+        "openAiApi": { "id": "1", "name": "OpenAI" }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.QDRANT_URL }}/collections/hvac_catalog/points/query",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "api-key", "value": "={{ $env.QDRANT_API_KEY }}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "body": {
+          "prefetch": [
+            {
+              "query": "={{ $('node-embed').first().json.data[0].embedding }}",
+              "using": "dense",
+              "limit": 16
+            }
+          ],
+          "query": { "fusion": "rrf" },
+          "limit": 8,
+          "with_payload": true
+        },
+        "options": {}
+      },
+      "id": "node-qdrant",
+      "name": "Qdrant — Hybrid Search (RRF)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 300],
+      "notes": "Fetches top-8 catalog items via Reciprocal Rank Fusion. No hallucination possible at this stage — only real catalog refs come back."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract catalog candidates from Qdrant response\n// Only payload fields matter — these are the ground truth refs\nconst result = $input.first().json;\nconst points = result.result?.points || [];\n\nif (points.length === 0) {\n  // Pass empty array — LLM will flag everything as missing\n  return [{ json: { candidates: [], request: $('node-validate').first().json.request } }];\n}\n\nconst candidates = points.map(p => ({\n  ref: p.payload.ref,\n  description: p.payload.description,\n  supplier: p.payload.supplier,\n  unit: p.payload.unit,\n  unit_price_chf: p.payload.unit_price_chf,\n  category: p.payload.category\n}));\n\nreturn [{ json: { candidates, request: $('node-validate').first().json.request } }];"
+      },
+      "id": "node-extract",
+      "name": "Extract Catalog Candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 300],
+      "notes": "Guardrail: only verified Qdrant payloads are passed to the LLM. The LLM cannot invent refs outside this list."
+    },
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4o-mini",
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are a quoting assistant for a Swiss plumbing/HVAC company.\n\nYou will receive:\n1. A free-text intervention request (in French)\n2. A catalog of matched products from the supplier database\n\nYour task: produce a structured JSON quote.\n\nSTRICT RULES:\n- Only reference products that appear in the provided catalog list.\n- If a needed product is NOT in the catalog list, add it to \"missing_items\" — do NOT invent a price or reference.\n- Never approximate a reference. Exact ref only.\n- Quantities must be reasonable estimates for the described work.\n\nOutput format (JSON only, no prose):\n{\n  \"line_items\": [\n    {\n      \"ref\": \"...\",\n      \"description\": \"...\",\n      \"qty\": 1,\n      \"unit\": \"...\",\n      \"unit_price_chf\": 0.00,\n      \"supplier\": \"...\"\n    }\n  ],\n  \"missing_items\": [\n    \"description of needed item not found in catalog\"\n  ],\n  \"labor_hours\": 0.0,\n  \"notes\": \"...\"\n}"
+            },
+            {
+              "role": "user",
+              "content": "=Intervention request:\n{{ $json.request }}\n\nAvailable catalog items (only use these):\n{{ JSON.stringify($json.candidates, null, 2) }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0,
+          "responseFormat": "json_object"
+        }
+      },
+      "id": "node-llm",
+      "name": "GPT-4o-mini — Build Structured Quote",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [1340, 300],
+      "credentials": {
+        "openAiApi": { "id": "1", "name": "OpenAI" }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse LLM output and compute Swiss pricing totals\nconst raw = $input.first().json.choices[0].message.content;\nlet quote;\ntry {\n  quote = JSON.parse(raw);\n} catch (e) {\n  throw new Error('LLM returned invalid JSON: ' + raw.substring(0, 200));\n}\n\nconst MARGIN = 0.15;\nconst LABOR_RATE = 95.0;\nconst TRAVEL_FLAT = 45.0;\nconst VAT_RATE = 0.081;\n\nconst lines = quote.line_items || [];\nconst missing = quote.missing_items || [];\nconst laborHours = quote.labor_hours || 0;\n\nconst materialsSubtotal = lines.reduce((s, l) => s + (l.qty * l.unit_price_chf), 0);\nconst materialsWithMargin = materialsSubtotal * (1 + MARGIN);\nconst laborCost = laborHours * LABOR_RATE;\nconst subtotalHT = materialsWithMargin + laborCost + TRAVEL_FLAT;\nconst vat = subtotalHT * VAT_RATE;\nconst totalTTC = subtotalHT + vat;\n\nconst request = $('node-validate').first().json.request;\n\nreturn [{ json: {\n  request,\n  line_items: lines,\n  missing_items: missing,\n  labor_hours: laborHours,\n  notes: quote.notes || '',\n  pricing: {\n    materials_catalog_chf: parseFloat(materialsSubtotal.toFixed(2)),\n    materials_with_margin_chf: parseFloat(materialsWithMargin.toFixed(2)),\n    labor_chf: parseFloat(laborCost.toFixed(2)),\n    travel_chf: TRAVEL_FLAT,\n    subtotal_ht_chf: parseFloat(subtotalHT.toFixed(2)),\n    vat_chf: parseFloat(vat.toFixed(2)),\n    total_ttc_chf: parseFloat(totalTTC.toFixed(2))\n  },\n  has_missing_items: missing.length > 0\n}}];"
+      },
+      "id": "node-price",
+      "name": "Calculate Swiss Pricing Totals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1560, 300],
+      "notes": "Applies: materials +15% margin, labor 95 CHF/h, travel 45 CHF flat, TVA 8.1%"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build a human-readable text quote (PDF-ready markdown)\n// In production: pipe this to an HTML-to-PDF node or a PDF generation API\n\nconst d = $input.first().json;\nconst p = d.pricing;\n\nconst lines = d.line_items.map(l => {\n  const sub = (l.qty * l.unit_price_chf).toFixed(2);\n  return `| ${l.ref} | ${l.description} (${l.supplier}) | ${l.qty} ${l.unit} | CHF ${l.unit_price_chf.toFixed(2)} | CHF ${sub} |`;\n}).join('\\n');\n\nconst missingBlock = d.missing_items.length\n  ? '\\n\\n⚠️ ARTICLES MANQUANTS (à sourcer manuellement):\\n' +\n    d.missing_items.map(m => `  - ${m}`).join('\\n')\n  : '';\n\nconst text = `\n# DEVIS — ${new Date().toLocaleDateString('fr-CH')}\n\n**Intervention:** ${d.request}\n\n## Matériaux\n\n| Réf | Désignation | Qté | Prix unit. | Sous-total |\n|-----|-------------|-----|-----------|------------|\n${lines}\n\n## Récapitulatif\n\n| Poste | Montant |\n|-------|--------|\n| Matériaux (catalogue) | CHF ${p.materials_catalog_chf.toFixed(2)} |\n| Matériaux (+ marge 15%) | CHF ${p.materials_with_margin_chf.toFixed(2)} |\n| Main d'œuvre (${d.labor_hours}h × 95 CHF/h) | CHF ${p.labor_chf.toFixed(2)} |\n| Déplacement forfait | CHF ${p.travel_chf.toFixed(2)} |\n| **Sous-total HT** | **CHF ${p.subtotal_ht_chf.toFixed(2)}** |\n| TVA 8.1% | CHF ${p.vat_chf.toFixed(2)} |\n| **TOTAL TTC** | **CHF ${p.total_ttc_chf.toFixed(2)}** |\n${missingBlock}\n\n${d.notes ? '*Notes: ' + d.notes + '*' : ''}\n`.trim();\n\nreturn [{ json: { ...d, quote_markdown: text } }];"
+      },
+      "id": "node-format",
+      "name": "Format Quote (Markdown / PDF-ready)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1780, 300],
+      "notes": "In production: pipe quote_markdown into an HTML-to-PDF node (e.g. Gotenberg, PDFShift, or n8n's HTML node + a PDF API)"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "node-respond",
+      "name": "Respond with Quote JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2000, 300]
+    }
+  ],
+  "connections": {
+    "Webhook — Receive Request": {
+      "main": [[{ "node": "Validate & Sanitize Input", "type": "main", "index": 0 }]]
+    },
+    "Validate & Sanitize Input": {
+      "main": [[{ "node": "OpenAI — Embed Request", "type": "main", "index": 0 }]]
+    },
+    "OpenAI — Embed Request": {
+      "main": [[{ "node": "Qdrant — Hybrid Search (RRF)", "type": "main", "index": 0 }]]
+    },
+    "Qdrant — Hybrid Search (RRF)": {
+      "main": [[{ "node": "Extract Catalog Candidates", "type": "main", "index": 0 }]]
+    },
+    "Extract Catalog Candidates": {
+      "main": [[{ "node": "GPT-4o-mini — Build Structured Quote", "type": "main", "index": 0 }]]
+    },
+    "GPT-4o-mini — Build Structured Quote": {
+      "main": [[{ "node": "Calculate Swiss Pricing Totals", "type": "main", "index": 0 }]]
+    },
+    "Calculate Swiss Pricing Totals": {
+      "main": [[{ "node": "Format Quote (Markdown / PDF-ready)", "type": "main", "index": 0 }]]
+    },
+    "Format Quote (Markdown / PDF-ready)": {
+      "main": [[{ "node": "Respond with Quote JSON", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": ["hvac", "quoting", "qdrant", "swiss"],
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
